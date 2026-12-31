@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="420" viewBox="0 0 1180 420">
+<rect width="1180" height="420" fill="#f6efdd"/>
+<text x="40" y="55" font-family="Georgia,serif" font-size="34" font-weight="bold" fill="#0d2417">TerraWatch AI — architecture</text>
+<g font-family="monospace" font-size="19" fill="#16241a">
+<rect x="40" y="110" width="230" height="120" rx="14" fill="#17452a"/><text x="155" y="155" fill="#f6efdd" text-anchor="middle">BEFORE / AFTER</text><text x="155" y="188" fill="#f2a81d" text-anchor="middle" font-size="16">upload or synthetic sample</text>
+<rect x="340" y="110" width="230" height="120" rx="14" fill="#f2a81d"/><text x="455" y="155" text-anchor="middle" font-weight="bold">ExG + VARI</text><text x="455" y="188" text-anchor="middle" font-size="16">vegetation score / pixel</text>
+<rect x="640" y="110" width="230" height="120" rx="14" fill="#e63b2e"/><text x="755" y="155" fill="#fff" text-anchor="middle" font-weight="bold">CHANGE MASK</text><text x="755" y="188" fill="#ffe9e2" text-anchor="middle" font-size="16">loss · gain · stable</text>
+<rect x="915" y="110" width="225" height="120" rx="14" fill="#0d2417"/><text x="1027" y="155" fill="#f6efdd" text-anchor="middle">HOTSPOTS</text><text x="1027" y="188" fill="#3ecf72" text-anchor="middle" font-size="16">union-find · severity rank</text>
+<g stroke="#0d2417" stroke-width="4"><path d="M272 170 H336"/><path d="M572 170 H636"/><path d="M872 170 H911"/></g>
+<rect x="340" y="295" width="500" height="72" rx="14" fill="#fff" stroke="#0d2417" stroke-width="2"/>
+<text x="590" y="338" text-anchor="middle">GeoJSON · CSV · JSON report · SQLite history</text>
+<path d="M1027 232 V330 H845" fill="none" stroke="#0d2417" stroke-width="3"/>
+<text x="40" y="400" font-size="16" fill="#5a4a22">FastAPI + NumPy + Pillow · Leaflet + Esri World Imagery · Render free tier · RGB only, NDVI not claimed</text>
+</g></svg>

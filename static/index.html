@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TerraWatch AI — Deforestation Change Detection</title>
+<meta name="description" content="Detect forest loss between two RGB satellite patches with Excess Green + VARI, ranked hotspots, and GeoJSON export.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--forest:#0d2417;--forest2:#12301f;--cream:#f6efdd;--paper:#efe6cf;--amber:#f2a81d;--red:#e63b2e;--green:#3ecf72;--ink:#16241a;--muted:#cdbf9e}
+*{box-sizing:border-box}html,body{margin:0;height:100%;font-family:Georgia,'Times New Roman',serif;background:var(--forest);color:var(--cream)}
+#map{position:fixed;inset:0;z-index:0;background:#0a1c11}
+.topo{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.16;background:repeating-radial-gradient(circle at 78% 18%,transparent 0 34px,rgba(246,239,221,.5) 34px 35px,transparent 35px 72px)}
+header{position:fixed;z-index:5;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:14px 22px;background:linear-gradient(180deg,rgba(9,28,17,.96),rgba(9,28,17,.78) 70%,transparent);pointer-events:none}
+header>*{pointer-events:auto}
+.brand h1{margin:0;font-size:30px;letter-spacing:.04em}.brand h1 span{color:var(--amber)}
+.brand p{margin:2px 0 0;font-family:ui-monospace,Menlo,monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--paper)}
+.pill{font-family:ui-monospace,monospace;font-size:11px;border:1px solid var(--amber);color:var(--amber);padding:7px 11px;border-radius:999px;background:rgba(9,28,17,.9)}
+.panel{position:fixed;z-index:4;top:92px;width:330px;max-height:calc(100vh - 116px);overflow:auto;background:rgba(13,36,23,.97);border:1px solid rgba(242,168,29,.45);border-radius:14px;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+#controls{left:18px}#results{right:18px;width:350px}
+.panel h2{margin:0 0 4px;font-size:19px}.panel h3{margin:18px 0 8px;font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--amber)}
+.small{font-size:13px;line-height:1.5;color:var(--paper)}.muted{color:var(--muted)}
+.region{display:block;width:100%;text-align:left;margin:7px 0;padding:10px 12px;border-radius:10px;border:1px solid rgba(246,239,221,.25);background:var(--forest2);color:var(--cream);cursor:pointer;font-family:inherit}
+.region b{font-size:15px}.region span{display:block;font-size:12px;color:var(--paper);margin-top:2px}
+.region.active{border-color:var(--amber);background:#1b4429;box-shadow:inset 3px 0 0 var(--amber)}
+label{font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper);display:block;margin:12px 0 5px}
+select,input[type=number],input[type=file]{width:100%;padding:9px;border-radius:8px;border:1px solid rgba(246,239,221,.35);background:#081a0f;color:var(--cream);font-family:inherit}
+input[type=range]{width:100%;accent-color:var(--amber)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{display:block;width:100%;margin-top:14px;padding:13px;border:0;border-radius:10px;background:var(--amber);color:#1c1202;font-weight:800;font-size:16px;cursor:pointer;font-family:inherit}
+.btn:hover{background:#ffc14d}.btn:disabled{opacity:.55;cursor:wait}
+.btn.ghost{background:transparent;color:var(--amber);border:1px solid var(--amber);padding:10px;font-size:14px}
+#stage{position:fixed;z-index:3;left:50%;transform:translateX(-50%);bottom:18px;width:min(520px,42vw);background:rgba(13,36,23,.97);border:1px solid rgba(242,168,29,.5);border-radius:14px;padding:12px;box-shadow:0 18px 50px rgba(0,0,0,.55)}
+#stage h3{margin:0 0 8px;font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--amber);display:flex;justify-content:space-between}
+.viewer{position:relative;aspect-ratio:1;overflow:hidden;border-radius:9px;background:#081a0f}
+.viewer img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#afterWrap{position:absolute;inset:0;clip-path:inset(0 0 0 50%)}
+#overlayImg{mix-blend-mode:normal;opacity:.92}
+.divider{position:absolute;top:0;bottom:0;left:50%;width:3px;background:var(--amber);transform:translateX(-50%);z-index:4}
+.tag{position:absolute;top:9px;z-index:5;background:rgba(8,26,15,.92);color:var(--cream);padding:4px 9px;border-radius:6px;font-family:ui-monospace,monospace;font-size:11px}
+#scan{position:absolute;left:0;right:0;height:44px;top:-50px;z-index:6;background:linear-gradient(180deg,transparent,rgba(242,168,29,.75),transparent);display:none}
+.scanning #scan{display:block;animation:scan 1.1s linear infinite}
+@keyframes scan{from{top:-50px}to{top:105%}}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.metric{background:var(--forest2);border:1px solid rgba(246,239,221,.2);border-radius:10px;padding:11px}
+.metric b{display:block;font-size:23px}.metric span{font-family:ui-monospace,monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--paper)}
+.loss{color:#ff7a6e}.gain{color:var(--green)}.amber{color:var(--amber)}
+.alert{border-left:4px solid var(--red);background:#2a1710;padding:10px 12px;border-radius:0 9px 9px 0;margin:8px 0;font-size:13px;line-height:1.45;color:#ffe9e2}
+.alert.warn{border-color:var(--amber);background:#2b2110;color:#fff3d6}
+table{width:100%;border-collapse:collapse;font-size:13px}th{font-family:ui-monospace,monospace;font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--amber);text-align:left;padding:6px 4px}
+td{padding:7px 4px;border-top:1px solid rgba(246,239,221,.16);color:var(--cream)}
+tr.hot{cursor:pointer}tr.hot:hover{background:rgba(242,168,29,.12)}
+.sev{font-weight:800}.exports{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.exports a{text-align:center;text-decoration:none;padding:9px 4px;border:1px solid var(--amber);color:var(--amber);border-radius:8px;font-family:ui-monospace,monospace;font-size:12px}
+.exports a:hover{background:var(--amber);color:#1c1202}
+#drawer{position:fixed;z-index:8;top:0;right:-460px;width:min(440px,94vw);height:100%;background:#f6efdd;color:var(--ink);padding:28px;overflow:auto;transition:right .3s;box-shadow:-20px 0 60px rgba(0,0,0,.45)}
+#drawer.open{right:0}#drawer h2{margin-top:0}#drawer p,#drawer li{line-height:1.6;font-size:15px}
+#drawer code{background:#e7dcbd;padding:1px 5px;border-radius:4px}
+.close{float:right;border:1px solid var(--ink);background:transparent;border-radius:8px;padding:7px 11px;cursor:pointer}
+.legend{display:flex;gap:14px;font-size:12px;margin-top:8px;color:var(--paper)}.sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px}
+@media(max-width:1180px){#stage{display:none}}
+@media(max-width:760px){.panel{position:relative;top:auto;left:auto;right:auto;width:auto;max-height:none;margin:86px 12px 12px}#results{margin-top:12px}#map{height:46vh}header{padding:12px}.brand h1{font-size:24px}}
+</style>
+</head>
+<body>
+<div id="map" aria-label="Satellite map"></div><div class="topo"></div>
+<header>
+  <div class="brand"><h1>Terra<span>Watch</span> AI</h1><p>Forest-loss observatory · RGB change detection</p></div>
+  <div><span class="pill" id="clock">IST —</span> <button class="pill" id="methodBtn" style="cursor:pointer">Methodology &amp; limits</button></div>
+</header>
+
+<section class="panel" id="controls">
+  <h2>Choose a forest</h2>
+  <p class="small">Map tiles are real <b>Esri World Imagery</b>. Built-in sample patches are <b class="amber">synthetic, seeded and labelled</b> — upload your own Sentinel-2/Landsat exports for real analysis.</p>
+  <div id="regions"></div>
+  <h3>Timeline — synthetic sample</h3>
+  <div class="row">
+    <div><label for="beforeYear">Before</label><select id="beforeYear"></select></div>
+    <div><label for="afterYear">After</label><select id="afterYear"></select></div>
+  </div>
+  <label for="scrub">Scrub after-year: <span id="scrubLabel">2026</span></label>
+  <input type="range" id="scrub" min="2018" max="2026" step="1" value="2026">
+  <label for="sensitivity">Sensitivity <span id="sensLabel">0.50</span></label>
+  <input type="range" id="sensitivity" min="0" max="1" step="0.05" value="0.5">
+  <button class="btn" id="runSample">▶ Run change detection</button>
+
+  <h3>Or analyse your own pair</h3>
+  <label>Before image</label><input type="file" id="beforeFile" accept="image/*">
+  <label>After image (same place, co-registered)</label><input type="file" id="afterFile" accept="image/*">
+  <label for="patchArea">Patch area represented (hectares)</label>
+  <input type="number" id="patchArea" value="12500" min="1">
+  <button class="btn ghost" id="runUpload">Analyse uploaded pair</button>
+  <p class="small muted" id="status">Ready. Western Ghats sample loaded by default on run.</p>
+</section>
+
+<section id="stage">
+  <h3><span id="stageTitle">Before / after</span><label style="margin:0;text-transform:none;letter-spacing:0"><input type="checkbox" id="overlayToggle" checked> loss overlay</label></h3>
+  <div class="viewer" id="viewer">
+    <img id="beforeImg" alt="Before patch"><div id="afterWrap"><img id="afterImg" alt="After patch"><img id="overlayImg" alt="Loss and gain overlay"></div>
+    <div class="divider" id="divider"></div><span class="tag" style="left:9px" id="beforeTag">Before</span><span class="tag" style="right:9px" id="afterTag">After</span><div id="scan"></div>
+  </div>
+  <input type="range" id="slider" min="0" max="100" value="50" aria-label="Before after slider">
+  <div class="legend"><span><i class="sw" style="background:#eb3728"></i>Loss</span><span><i class="sw" style="background:#40dc78"></i>Gain</span><span><i class="sw" style="background:#2ea05a"></i>Stable forest</span></div>
+</section>
+
+<section class="panel" id="results">
+  <h2>Field report</h2><p class="small" id="provenance">Run an analysis to see ranked hotspots, alerts and exports.</p>
+  <div class="metrics" id="metrics"></div>
+  <h3>Alerts</h3><div id="alerts"><p class="small muted">No alerts yet.</p></div>
+  <h3>Loss hotspots — ranked by severity</h3>
+  <table><thead><tr><th>#</th><th>Area</th><th>Severity</th><th>Index Δ</th></tr></thead><tbody id="hotspots"><tr><td colspan="4" class="muted">—</td></tr></tbody></table>
+  <h3>Export evidence</h3>
+  <div class="exports"><a id="expGeo" href="#" download>GeoJSON</a><a id="expCsv" href="#" download>CSV</a><a id="expJson" href="#" download>JSON</a></div>
+  <h3>Recent analyses</h3><div id="history" class="small muted">—</div>
+</section>
+
+<aside id="drawer" aria-label="Methodology">
+  <button class="close" id="closeDrawer">Close ✕</button>
+  <h2>Methodology &amp; honest limits</h2>
+  <p><b>What it computes.</b> From ordinary RGB imagery: Excess Green <code>ExG = 2G − R − B</code> and VARI <code>(G − R)/(G + R − B)</code>, combined into a vegetation score. A pixel is <b>loss</b> if it was vegetation before, is not vegetation after, and its score dropped past the sensitivity threshold. Gain is the mirror image.</p>
+  <p><b>What it does not compute.</b> NDVI. NDVI needs a near-infrared band that RGB photos and screenshots do not contain, so TerraWatch never claims it.</p>
+  <p><b>Hotspots.</b> Connected loss pixels are grouped (union-find labelling), ranked by a severity score blending log area and mean index drop, and mapped approximately around the region centre for GeoJSON triage — not cadastral boundaries.</p>
+  <p><b>Hectares &amp; carbon.</b> Hectares = pixel fraction × the patch area you supply. Carbon = loss hectares × 150 tCO₂e/ha with a 90–220 sensitivity band. Both are estimates with stated assumptions, never measurements or carbon credits.</p>
+  <p><b>Sample data.</b> Built-in patches are procedurally generated synthetic illustrations (seeded, reproducible) so the pipeline runs with zero uploads. They are labelled synthetic in the UI, API and exports. The background map is real Esri World Imagery.</p>
+  <p><b>Failure modes.</b> Cloud, haze, deep shadow, seasonal leaf-off, different sensors/seasons, and misaligned images all create false change. Quality flags warn about bright cloud-like and very dark pixels, but they are heuristics.</p>
+  <p><b>For real work:</b> export co-registered Sentinel-2 or Landsat RGB composites of the same footprint and season, note the true patch area, then upload the pair.</p>
+</aside>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let regions=[],current=null,lastResult=null,markers=[];
+const map=L.map('map',{zoomControl:false}).setView([12.4244,75.7382],11);
+L.control.zoom({position:'bottomright'}).addTo(map);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+ {attribution:'Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics',maxZoom:18}).addTo(map);
+setInterval(()=>{$('clock').textContent='IST '+new Date().toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit'})},1000);
+
+async function init(){
+  const d=await (await fetch('/api/regions')).json(); regions=d.regions;
+  $('regions').innerHTML=regions.map(r=>`<button class="region" data-id="${r.id}"><b>${r.name}</b><span>${r.country} · ${r.forest} · patch ${r.patch_area_ha.toLocaleString('en-IN')} ha</span></button>`).join('');
+  document.querySelectorAll('.region').forEach(b=>b.onclick=()=>selectRegion(b.dataset.id));
+  for(const y of d.sample_years){$('beforeYear').add(new Option(y,y));$('afterYear').add(new Option(y,y));}
+  $('beforeYear').value=2018;$('afterYear').value=2026;
+  selectRegion('western-ghats'); loadHistory(); runSample();
+}
+function selectRegion(id){
+  current=regions.find(r=>r.id===id);
+  document.querySelectorAll('.region').forEach(b=>b.classList.toggle('active',b.dataset.id===id));
+  $('patchArea').value=current.patch_area_ha;
+  map.flyTo([current.lat,current.lon],current.zoom,{duration:1.2});
+  $('status').textContent=current.note;
+}
+$('scrub').oninput=e=>{$('afterYear').value=e.target.value;$('scrubLabel').textContent=e.target.value};
+$('afterYear').onchange=e=>{$('scrub').value=e.target.value;$('scrubLabel').textContent=e.target.value};
+$('sensitivity').oninput=e=>$('sensLabel').textContent=Number(e.target.value).toFixed(2);
+$('slider').oninput=e=>{const v=e.target.value;$('afterWrap').style.clipPath=`inset(0 0 0 ${v}%)`;$('divider').style.left=v+'%'};
+$('overlayToggle').onchange=e=>$('overlayImg').style.display=e.target.checked?'block':'none';
+$('methodBtn').onclick=()=>$('drawer').classList.add('open');
+$('closeDrawer').onclick=()=>$('drawer').classList.remove('open');
+
+async function busy(fn){
+  $('viewer').classList.add('scanning');$('runSample').disabled=true;$('status').textContent='Scanning vegetation indices…';
+  const t=Date.now();
+  try{const r=await fn();const wait=Math.max(0,950-(Date.now()-t));await new Promise(s=>setTimeout(s,wait));render(r);}
+  catch(e){$('status').textContent='Error: '+e.message;}
+  finally{$('viewer').classList.remove('scanning');$('runSample').disabled=false;}
+}
+async function runSample(){busy(async()=>{
+  const r=await fetch('/api/analyze/sample',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({region_id:current.id,before_year:+$('beforeYear').value,after_year:+$('afterYear').value,sensitivity:+$('sensitivity').value})});
+  if(!r.ok)throw new Error((await r.json()).detail||r.status);return r.json();});}
+$('runSample').onclick=runSample;
+$('runUpload').onclick=()=>busy(async()=>{
+  if(!$('beforeFile').files[0]||!$('afterFile').files[0])throw new Error('Choose both before and after images first.');
+  const fd=new FormData();fd.append('before',$('beforeFile').files[0]);fd.append('after',$('afterFile').files[0]);
+  fd.append('region_id',current.id);fd.append('patch_area_ha',$('patchArea').value);fd.append('sensitivity',$('sensitivity').value);
+  fd.append('before_label','Uploaded before');fd.append('after_label','Uploaded after');
+  const r=await fetch('/api/analyze/upload',{method:'POST',body:fd});
+  if(!r.ok)throw new Error((await r.json()).detail||r.status);return r.json();});
+
+const fmt=n=>Number(n).toLocaleString('en-IN',{maximumFractionDigits:1});
+function render(r){
+  lastResult=r;
+  $('beforeImg').src=r.images.before;$('afterImg').src=r.images.after;$('overlayImg').src=r.images.overlay;
+  $('beforeTag').textContent=r.before_label;$('afterTag').textContent=r.after_label;
+  $('stageTitle').textContent=(r.region?r.region.name:'Uploaded pair')+' · '+r.before_label+' → '+r.after_label;
+  $('provenance').innerHTML=`<b class="${r.source==='synthetic_sample'?'amber':'gain'}">${r.source==='synthetic_sample'?'SYNTHETIC SAMPLE':'USER UPLOAD'}</b> · ${r.data_provenance} Runtime ${r.runtime_ms} ms.`;
+  $('metrics').innerHTML=[
+    ['Forest lost',fmt(r.loss_ha)+' ha','loss'],['Forest gained',fmt(r.gain_ha)+' ha','gain'],
+    ['Vegetation',r.vegetation_before_pct+'% → '+r.vegetation_after_pct+'%',''],
+    ['Loss of original forest',r.loss_pct_of_original_forest+'%','loss'],
+    ['Carbon estimate',fmt(r.carbon_estimate_tco2e)+' tCO₂e','amber'],
+    ['Carbon band',fmt(r.carbon_range_tco2e[0])+'–'+fmt(r.carbon_range_tco2e[1]),'amber'],
+    ['Mean ExG',r.mean_exg_before+' → '+r.mean_exg_after,''],
+    ['Hotspots',r.hotspots.length,'loss'],
+  ].map(m=>`<div class="metric"><b class="${m[2]}">${m[1]}</b><span>${m[0]}</span></div>`).join('');
+  const alerts=[];
+  r.hotspots.filter(h=>h.severity>=50).slice(0,3).forEach(h=>alerts.push(`<div class="alert">🚨 <b>${h.severity_label.toUpperCase()}</b> hotspot #${h.rank}: ${fmt(h.area_ha)} ha, severity ${h.severity}/100.</div>`));
+  r.quality_flags.forEach(f=>alerts.push(`<div class="alert warn">⚠ ${f.message}</div>`));
+  $('alerts').innerHTML=alerts.length?alerts.join(''):'<p class="small muted">No high-severity hotspots or quality warnings.</p>';
+  $('hotspots').innerHTML=r.hotspots.length?r.hotspots.slice(0,12).map(h=>
+    `<tr class="hot" data-x="${h.centroid.x}" data-y="${h.centroid.y}"><td>#${h.rank}</td><td>${fmt(h.area_ha)} ha</td><td class="sev ${h.severity>=50?'loss':'amber'}">${h.severity} ${h.severity_label}</td><td>${h.mean_index_delta}</td></tr>`).join('')
+    :'<tr><td colspan="4">No loss hotspots above minimum size.</td></tr>';
+  markers.forEach(m=>map.removeLayer(m));markers=[];
+  if(r.region){
+    const sideKm=Math.sqrt(r.assumptions.patch_area_ha/100);
+    const dLat=sideKm/111.32,dLon=sideKm/(111.32*Math.max(.2,Math.cos(r.region.lat*Math.PI/180)));
+    r.hotspots.slice(0,12).forEach(h=>{
+      const lat=r.region.lat+(0.5-h.centroid.y)*dLat,lon=r.region.lon+(h.centroid.x-0.5)*dLon;
+      const m=L.circleMarker([lat,lon],{radius:6+h.severity/9,color:'#e63b2e',weight:2,fillColor:'#f2a81d',fillOpacity:.75})
+        .addTo(map).bindPopup(`<b>Hotspot #${h.rank}</b><br>${fmt(h.area_ha)} ha · severity ${h.severity} (${h.severity_label})<br><small>Approximate location around region centre.</small>`);
+      markers.push(m);h._lat=lat;h._lon=lon;});
+    document.querySelectorAll('tr.hot').forEach((tr,i)=>tr.onclick=()=>{const h=r.hotspots[i];if(h._lat)map.flyTo([h._lat,h._lon],13);});
+  }
+  $('expGeo').href=`/api/export/${r.analysis_id}.geojson`;
+  $('expCsv').href=`/api/export/${r.analysis_id}.csv`;
+  $('expJson').href=`/api/export/${r.analysis_id}.json`;
+  $('status').textContent=`Done — ${fmt(r.loss_ha)} ha loss flagged across ${r.hotspots.length} hotspots.`;
+  loadHistory();
+}
+async function loadHistory(){
+  try{const d=await (await fetch('/api/history?limit=6')).json();
+  $('history').innerHTML=d.analyses.length?d.analyses.map(a=>`${a.region_name||'Upload'} ${a.before_label}→${a.after_label}: <b class="loss">${fmt(a.loss_ha)} ha</b> <span class="muted">(${a.source==='synthetic_sample'?'synthetic':'upload'})</span>`).join('<br>'):'—';
+  }catch(e){$('history').textContent='History unavailable.';}
+}
+init();
+</script>
+</body></html>
