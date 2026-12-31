@@ -18,6 +18,14 @@ import numpy as np
 from PIL import Image
 
 MAX_SIDE = 512
+# Upload hardening: reject decompression bombs before decoding pixels.
+# 25 MP / 8192 px per side is far above a satellite patch export, far below
+# a crafted PNG that expands to gigabytes of RAM.
+MAX_IMAGE_PIXELS = 25_000_000
+MAX_IMAGE_SIDE = 8192
+MIN_IMAGE_SIDE = 8
+ALLOWED_IMAGE_FORMATS = {"PNG", "JPEG", "WEBP"}
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 DEFAULT_CARBON_TCO2E_PER_HA = 150.0  # illustrative mid-range tropical forest factor, configurable
 CARBON_RANGE = (90.0, 220.0)  # low/high sensitivity band shown alongside every estimate
 
@@ -31,7 +39,33 @@ class AnalysisParams:
 
 
 def load_rgb(data: bytes) -> np.ndarray:
-    img = Image.open(io.BytesIO(data)).convert("RGB")
+    """Decode an uploaded image defensively.
+
+    Format is sniffed from the bytes (never trusted from the filename or
+    Content-Type), dimensions are checked from the header before any pixel
+    decoding, and only PNG/JPEG/WebP are accepted. Raises ValueError with a
+    user-safe message on any problem.
+    """
+    try:
+        probe = Image.open(io.BytesIO(data))
+        fmt, (w, h) = probe.format, probe.size
+        probe.verify()  # structural check; leaves probe unusable, reopen below
+    except Exception:
+        raise ValueError("not a readable image file") from None
+    if fmt not in ALLOWED_IMAGE_FORMATS:
+        raise ValueError("only PNG, JPEG or WebP images are accepted")
+    if w < MIN_IMAGE_SIDE or h < MIN_IMAGE_SIDE:
+        raise ValueError(f"image is too small (minimum {MIN_IMAGE_SIDE}x{MIN_IMAGE_SIDE} px)")
+    if w > MAX_IMAGE_SIDE or h > MAX_IMAGE_SIDE or w * h > MAX_IMAGE_PIXELS:
+        raise ValueError(
+            f"image is too large (max {MAX_IMAGE_SIDE} px per side, "
+            f"{MAX_IMAGE_PIXELS // 1_000_000} megapixels)")
+    try:
+        img = Image.open(io.BytesIO(data))
+        img.load()
+        img = img.convert("RGB")
+    except Exception:
+        raise ValueError("image could not be decoded") from None
     if max(img.size) > MAX_SIDE:
         img.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
     return np.asarray(img).astype(np.float32)

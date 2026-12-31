@@ -73,7 +73,7 @@ Interactive docs at `/docs` when running.
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 uvicorn app.main:app --reload   # http://127.0.0.1:8000
-pytest -q                       # 9 tests
+pytest -q                       # 17 tests
 ```
 
 ## Deploy (Render free tier)
