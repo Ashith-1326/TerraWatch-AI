@@ -87,7 +87,13 @@ def test_api_end_to_end():
     assert body["source"] == "synthetic_sample" and "SYNTHETIC" in body["data_provenance"]
     aid = body["analysis_id"]
     geo = c.get(f"/api/export/{aid}.geojson"); assert geo.status_code == 200
-    assert geo.json()["type"] == "FeatureCollection"
+    fc = geo.json()
+    assert fc["type"] == "FeatureCollection"
+    traced = [f for f in fc["features"] if f["geometry"]]
+    assert traced and any(len(f["geometry"]["coordinates"][0]) > 5 for f in traced)
+    ring0 = traced[0]["geometry"]["coordinates"][0]
+    assert ring0[0] == ring0[-1]  # GeoJSON linear rings are closed
+    assert "trace the connected changed pixels" in fc["terrawatch"]["geometry_note"]
     assert "hotspot_id" in c.get(f"/api/export/{aid}.csv").text
     assert c.get(f"/api/export/{aid}.json").json()["analysis_id"] == aid
     assert c.get("/api/history").json()["analyses"]
@@ -102,3 +108,24 @@ def test_api_end_to_end():
                 data={"patch_area_ha": "1000", "region_id": "western-ghats"})
     assert up.status_code == 200 and up.json()["loss_ha"] > 0
     assert c.post("/api/analyze/sample", json={"region_id": "nope"}).status_code == 404
+
+
+def _ring_area(ring):
+    return 0.5 * sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]))
+
+
+def test_hotspot_contour_traces_the_changed_pixels():
+    before, after = forest(), forest()
+    after[100:160, 120:180] = (175, 132, 84)  # an L-shaped loss area: block plus arm
+    after[160:190, 120:150] = (175, 132, 84)
+    res = analyze_pair(before, after, AnalysisParams(patch_area_ha=1000))
+    hs = res["hotspots"][0]
+    assert hs["pixels"] >= 24
+    rings = hs["contour"]
+    assert len(rings) == 1
+    assert len(rings[0]) >= 6, rings[0]  # the outline has the L corner, it is not a box
+    net = sum(_ring_area(r) for r in rings)
+    expected = hs["pixels"] / (before.shape[0] * before.shape[1])
+    assert abs(net - expected) < 0.001, (net, expected)
+    for ring in rings:
+        assert all(0.0 <= x <= 1.0 and 0.0 <= y <= 1.0 for x, y in ring)

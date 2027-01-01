@@ -315,17 +315,28 @@ def export_geojson(aid: str):
     result = _load(aid)
     features = []
     for hs in result["hotspots"] + result.get("gain_hotspots", []):
-        bb = hs["bbox"]
-        ring = [_geo(result, bb["x_min"], bb["y_min"]), _geo(result, bb["x_max"], bb["y_min"]),
-                _geo(result, bb["x_max"], bb["y_max"]), _geo(result, bb["x_min"], bb["y_max"]),
-                _geo(result, bb["x_min"], bb["y_min"])]
-        geometry = {"type": "Polygon", "coordinates": [ring]} if all(ring) else None
+        contour = hs.get("contour")
+        if contour:
+            rings = []
+            for one in contour:
+                ring = [_geo(result, x, y) for x, y in one]
+                if all(ring):
+                    rings.append([*ring, ring[0]])
+            geometry = {"type": "Polygon", "coordinates": rings} if rings else None
+        else:
+            # Older stored analyses have no traced contour: fall back to the bounding box.
+            bb = hs["bbox"]
+            ring = [_geo(result, bb["x_min"], bb["y_min"]), _geo(result, bb["x_max"], bb["y_min"]),
+                    _geo(result, bb["x_max"], bb["y_max"]), _geo(result, bb["x_min"], bb["y_max"]),
+                    _geo(result, bb["x_min"], bb["y_min"])]
+            rings = None
+            geometry = {"type": "Polygon", "coordinates": [ring]} if all(ring) else None
         features.append({"type": "Feature", "geometry": geometry,
                          "properties": {k: hs[k] for k in ("id", "kind", "rank", "area_ha", "severity", "severity_label", "mean_index_delta")}})
     body = {"type": "FeatureCollection", "features": features,
             "terrawatch": {"analysis_id": aid, "source": result["source"],
                            "provenance": result["data_provenance"], "assumptions": result["assumptions"],
-                           "geometry_note": "Hotspot boxes are mapped around the region centre using patch area; approximate, for triage not cadastral use."}}
+                           "geometry_note": "Hotspot polygons trace the connected changed pixels and are mapped around the region centre using patch area; approximate, for triage not cadastral use."}}
     return JSONResponse(body, headers={"Content-Disposition": f'attachment; filename="terrawatch-{aid}.geojson"'})
 
 
