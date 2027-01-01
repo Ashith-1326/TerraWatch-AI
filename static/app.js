@@ -5,6 +5,38 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g,
   c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ICON_ALERT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg>';
 let regions = [], current = null, markers = [];
+/* Motion system (animation-reel techniques, vanilla — see docs/TASTE.md).
+   GSAP-style stagger/spring, Lenis-style smooth panels (CSS), Vanta-style
+   contour parallax, React Bits counters/micro-interactions, scroll reveals,
+   subtle 3D stage tilt. No CDN libs: CSP stays default-src 'self'. */
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
+const FINE_POINTER = matchMedia("(hover: hover) and (pointer: fine)");
+const motionOK = () => !REDUCED.matches;
+function animateCounter(el) {
+  const target = Number(el.dataset.count), suffix = el.dataset.suffix || "";
+  const decimals = Number(el.dataset.decimals || 0);
+  const fmtN = v => v.toLocaleString("en-IN",
+    {minimumFractionDigits: decimals, maximumFractionDigits: decimals}) + suffix;
+  if (!motionOK() || !isFinite(target)) { el.textContent = fmtN(target); return; }
+  const t0 = performance.now(), dur = 750;
+  (function tick(t) {
+    const p = Math.min(1, (t - t0) / dur), eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = fmtN(target * eased);
+    if (p < 1) requestAnimationFrame(tick);
+  })(t0);
+}
+const revealObserver = ("IntersectionObserver" in window && motionOK())
+  ? new IntersectionObserver(entries => entries.forEach(en => {
+      if (en.isIntersecting) { en.target.classList.add("revealed");
+        revealObserver.unobserve(en.target); }
+    }), {root: document.getElementById("results"), threshold: 0.08})
+  : null;
+function armReveals(scope) {
+  scope.querySelectorAll(".alert, tr.hot").forEach((el, i) => {
+    el.style.setProperty("--i", i % 8);
+    if (revealObserver) { el.classList.add("reveal"); revealObserver.observe(el); }
+  });
+}
 if (typeof L === "undefined") {
   document.getElementById("status").textContent =
     "Map library failed to load — check your connection and refresh.";
@@ -21,7 +53,7 @@ setInterval(() => { $("clock").textContent = "IST " + new Date().toLocaleTimeStr
 async function init() {
   const d = await (await fetch("/api/regions")).json(); regions = d.regions;
   $("regions").innerHTML = regions.map((r, i) =>
-    `<button class="region" data-id="${esc(r.id)}"><span class="idx">${String(i + 1).padStart(2, "0")}</span>` +
+    `<button class="region" style="--i:${i}" data-id="${esc(r.id)}"><span class="idx">${String(i + 1).padStart(2, "0")}</span>` +
     `<span><b>${esc(r.name)}</b><span>${esc(r.country)} · ${esc(r.forest)} · patch ${r.patch_area_ha.toLocaleString("en-IN")} ha</span></span></button>`).join("");
   document.querySelectorAll(".region").forEach(b => b.onclick = () => selectRegion(b.dataset.id));
   for (const y of d.sample_years) { $("beforeYear").add(new Option(y, y)); $("afterYear").add(new Option(y, y)); }
@@ -102,16 +134,19 @@ function render(r) {
     `<b class="${r.source === "synthetic_sample" ? "amber" : "gain"}">` +
     `${r.source === "synthetic_sample" ? "SYNTHETIC SAMPLE" : "USER UPLOAD"}</b> · ` +
     `${esc(r.data_provenance)} Runtime ${r.runtime_ms} ms.`;
+  const counter = (v, suffix, decimals) =>
+    `data-count="${Number(v)}" data-suffix="${suffix}" data-decimals="${decimals}"`;
   $("metrics").innerHTML = [
-    ["Forest lost", fmt(r.loss_ha) + " ha", "loss"],
-    ["Forest gained", fmt(r.gain_ha) + " ha", "gain"],
-    ["Vegetation", r.vegetation_before_pct + "% → " + r.vegetation_after_pct + "%", ""],
-    ["Loss of original forest", r.loss_pct_of_original_forest + "%", "loss"],
-    ["Carbon estimate", fmt(r.carbon_estimate_tco2e) + " tCO₂e", "amber"],
-    ["Carbon band", fmt(r.carbon_range_tco2e[0]) + "–" + fmt(r.carbon_range_tco2e[1]), "amber"],
-    ["Mean ExG", r.mean_exg_before + " → " + r.mean_exg_after, ""],
-    ["Hotspots", r.hotspots.length, "loss"],
-  ].map(m => `<div class="metric"><b class="${m[2]}">${esc(m[1])}</b><span>${esc(m[0])}</span></div>`).join("");
+    ["Forest lost", `<b class="loss" ${counter(r.loss_ha, " ha", 1)}>0 ha</b>`],
+    ["Forest gained", `<b class="gain" ${counter(r.gain_ha, " ha", 1)}>0 ha</b>`],
+    ["Vegetation", `<b>${esc(r.vegetation_before_pct + "% → " + r.vegetation_after_pct + "%")}</b>`],
+    ["Loss of original forest", `<b class="loss" ${counter(r.loss_pct_of_original_forest, "%", 2)}>0%</b>`],
+    ["Carbon estimate", `<b class="amber" ${counter(r.carbon_estimate_tco2e, " tCO₂e", 1)}>0 tCO₂e</b>`],
+    ["Carbon band", `<b class="amber">${esc(fmt(r.carbon_range_tco2e[0]) + "–" + fmt(r.carbon_range_tco2e[1]))}</b>`],
+    ["Mean ExG", `<b>${esc(r.mean_exg_before + " → " + r.mean_exg_after)}</b>`],
+    ["Hotspots", `<b class="loss" ${counter(r.hotspots.length, "", 0)}>0</b>`],
+  ].map((m, i) => `<div class="metric" style="--i:${i}">${m[1]}<span>${esc(m[0])}</span></div>`).join("");
+  document.querySelectorAll("#metrics b[data-count]").forEach(animateCounter);
   const alerts = [];
   r.hotspots.filter(h => h.severity >= 50).slice(0, 3).forEach(h =>
     alerts.push(`<div class="alert">${ICON_ALERT}<div><b>${esc(h.severity_label.toUpperCase())}</b> ` +
@@ -126,6 +161,7 @@ function render(r) {
     `<td class="sev ${h.severity >= 50 ? "loss" : "amber"}">${h.severity} ${esc(h.severity_label)}</td>` +
     `<td>${h.mean_index_delta}</td></tr>`).join("")
     : '<tr><td colspan="4">No loss hotspots above minimum size.</td></tr>';
+  armReveals($("results"));
   markers.forEach(m => map.removeLayer(m)); markers = [];
   if (r.region) {
     const sideKm = Math.sqrt(r.assumptions.patch_area_ha / 100);
@@ -160,4 +196,27 @@ async function loadHistory() {
     ).join("<br>") : "—";
   } catch (e) { $("history").textContent = "History unavailable."; }
 }
+/* Vanta-style contour parallax + subtle 3D stage tilt (transform only,
+   rAF-throttled; off for reduced-motion, touch and small screens). */
+(function pointerMotion() {
+  const topo = document.querySelector(".topo"), stage = $("stage");
+  setTimeout(() => stage.classList.add("tilt-ready"), 650);
+  let raf = null, nx = 0, ny = 0;
+  const enabled = () => motionOK() && FINE_POINTER.matches && innerWidth > 1240;
+  function apply() {
+    raf = null;
+    topo.style.transform =
+      `translate3d(${(-nx * 14).toFixed(1)}px, ${(-ny * 10).toFixed(1)}px, 0) scale(1.02)`;
+    stage.style.setProperty("--tilt-y", (nx * 2).toFixed(2) + "deg");
+    stage.style.setProperty("--tilt-x", (-ny * 2).toFixed(2) + "deg");
+  }
+  addEventListener("pointermove", e => {
+    if (!enabled()) return;
+    nx = e.clientX / innerWidth - 0.5; ny = e.clientY / innerHeight - 0.5;
+    if (!raf) raf = requestAnimationFrame(apply);
+  }, {passive: true});
+  document.documentElement.addEventListener("pointerleave", () => {
+    nx = 0; ny = 0; if (!raf) raf = requestAnimationFrame(apply);
+  });
+})();
 init();

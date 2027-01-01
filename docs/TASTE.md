@@ -45,13 +45,35 @@ No purple/cyan gradient, no glass-card grid, no glow blobs.
   for this brand, never hotlinked.
 - Distinctive brand mark: contour rings around an amber clearing dot.
 
-## Motion (Emil Kowalski discipline)
+## Motion (Emil Kowalski discipline + animation-reel techniques)
 
-- 160–300ms, `cubic-bezier(.22,1,.36,1)` ease-out; drawer uses a
-  spring-like `cubic-bezier(.32,.72,0,1)`.
-- Purpose only: panel entrance rise, hover nudges, press scale `.97–.985`,
-  scan line while analysing. Nothing delays the user.
-- `prefers-reduced-motion` respected (animations/transitions collapse).
+Techniques named in the kategari_chinmai animation reel (GSAP, Lenis,
+Vanta.js, React Bits, 3D/scroll effects), implemented **vanilla** — no CDN
+libraries: CSP is `default-src 'self'`, Leaflet is vendored, and hotlinked
+animation libs would break security headers, add weight on Indian
+hardware/broadband, and risk supply-chain drift for effects CSS/JS do in
+~100 lines. Exact reel repo list was comment-gated and is not claimed.
+
+- **GSAP-style:** staggered entrances (brand → actions → panels → regions
+  `--i` × 45ms, metrics × 50ms), spring-like
+  `cubic-bezier(.34,1.4,.4,1)` for hover lifts, timing tokens
+  `--t-fast/med/slow` (160/240/340ms), scan-line on an eased 1.1s cycle.
+- **Lenis-style:** smooth panel/drawer scrolling (`scroll-behavior:smooth`,
+  momentum, overscroll containment, thin custom scrollbars). No scroll
+  hijacking — this is a data console, not a landing page.
+- **Vanta-style background:** topographic contour layer parallaxes subtly
+  against the pointer (transform-only, rAF-throttled, 700ms ease). No
+  WebGL. Off on touch, small screens and reduced-motion.
+- **React Bits micro-interactions:** animated number counters on the field
+  report (750ms ease-out, en-IN formatting), region-card hover lift/glow,
+  metric lift, hotspot-row slide + amber inset, press feedback everywhere.
+- **Scroll animations:** IntersectionObserver reveals alerts/hotspot rows
+  as they enter the results panel (staggered 40ms).
+- **3D effect:** stage card perspective tilt following the pointer,
+  max ±2°, transform-only.
+- `prefers-reduced-motion` fully respected: animations/transitions
+  collapse, counters jump to final values, parallax/tilt/reveals disabled,
+  smooth scrolling off. Nothing delays the user; contrast unchanged.
 
 ## Components & icons
 
