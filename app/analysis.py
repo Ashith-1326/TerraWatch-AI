@@ -152,6 +152,71 @@ def connected_components(mask: np.ndarray) -> list[np.ndarray]:
     return [np.array(v) for v in groups.values()]
 
 
+
+def _ring_area(ring: list[tuple[float, float]]) -> float:
+    return 0.5 * sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]))
+
+
+def _simplify_ring(ring: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Drop points that lie on a straight line between their neighbours."""
+    out: list[tuple[int, int]] = []
+    n = len(ring)
+    for i, p in enumerate(ring):
+        a, b = ring[i - 1], ring[(i + 1) % n]
+        cross = (p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0])
+        same_dir = (p[0] - a[0]) * (b[0] - p[0]) + (p[1] - a[1]) * (b[1] - p[1]) >= 0
+        if cross == 0 and same_dir:
+            continue
+        out.append(p)
+    return out
+
+
+def trace_contour(comp: np.ndarray) -> list[list[tuple[int, int]]]:
+    """Trace the pixel-edge outline of one connected component.
+
+    Returns closed rings in pixel-corner coordinates (x, y), with the outer
+    boundary first (clockwise on screen) and any holes after it. The pixels
+    between the edges are exactly the component, so the ring area equals the
+    component pixel count.
+    """
+    pts = {(int(y), int(x)) for y, x in comp}
+    edges: dict[tuple[int, int], list[tuple[int, int]]] = {}
+
+    def add(a: tuple[int, int], b: tuple[int, int]) -> None:
+        edges.setdefault(a, []).append(b)
+
+    for y, x in pts:
+        if (y - 1, x) not in pts:
+            add((x, y), (x + 1, y))
+        if (y, x + 1) not in pts:
+            add((x + 1, y), (x + 1, y + 1))
+        if (y + 1, x) not in pts:
+            add((x + 1, y + 1), (x, y + 1))
+        if (y, x - 1) not in pts:
+            add((x, y + 1), (x, y))
+    rings: list[list[tuple[int, int]]] = []
+    while edges:
+        start = next(iter(edges))
+        ring = [start]
+        cur = start
+        while True:
+            outs = edges.get(cur)
+            if not outs:
+                break
+            nxt = outs.pop()
+            if not outs:
+                del edges[cur]
+            if nxt == start:
+                break
+            ring.append(nxt)
+            cur = nxt
+        ring = _simplify_ring(ring)
+        if len(ring) >= 3:
+            rings.append(ring)
+    rings.sort(key=lambda r: -_ring_area(r))
+    return rings
+
+
 def _hotspots(mask: np.ndarray, delta: np.ndarray, params: AnalysisParams,
               total_px: int, kind: str) -> list[dict]:
     ha_per_px = params.patch_area_ha / total_px
@@ -167,9 +232,11 @@ def _hotspots(mask: np.ndarray, delta: np.ndarray, params: AnalysisParams,
         area_term = min(1.0, math.log10(1 + area_ha) / 3.0)
         delta_term = min(1.0, abs(mean_delta) / 0.8)
         severity = round(100 * (0.6 * area_term + 0.4 * delta_term), 1)
+        contour = [[[round(x / w, 4), round(y / h, 4)] for x, y in ring] for ring in trace_contour(comp)]
         out.append({
             "kind": kind,
             "pixels": int(len(comp)),
+            "contour": contour,
             "area_ha": round(area_ha, 2),
             "centroid": {"x": round(float(xs.mean() / w), 4), "y": round(float(ys.mean() / h), 4)},
             "bbox": {"x_min": round(float(xs.min() / w), 4), "y_min": round(float(ys.min() / h), 4),
