@@ -1,6 +1,13 @@
-# TerraWatch AI 🌳🛰️
+# TerraWatch AI
 
 ![TerraWatch AI cover](docs/cover.svg)
+
+[![Tests](https://github.com/Ashith-1326/TerraWatch-AI/actions/workflows/tests.yml/badge.svg)](https://github.com/Ashith-1326/TerraWatch-AI/actions/workflows/tests.yml)
+![Python](https://img.shields.io/badge/python-3.12-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.170-009688)
+![License](https://img.shields.io/badge/license-MIT-green)
+
+![TerraWatch AI observatory — Western Ghats sample analysis](docs/screenshot.png)
 
 **Two satellite patches in. Ranked forest-loss hotspots out.**
 
