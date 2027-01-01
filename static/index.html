@@ -29,7 +29,8 @@
   <div class="map-badge" id="mapBadge"><span class="live-dot"></span><span id="mapBadgeText">Real satellite imagery · Esri World Imagery</span></div>
   <div class="head-actions">
     <span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="clock">IST —</span></span>
-    <button class="pill" id="methodBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5v15Z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Method &amp; limits</button>
+    <button class="pill" id="panelToggle" aria-pressed="false" data-tip="Hide panels — full map (H)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5v14M20 5v14M4 12h16"/></svg><span id="panelToggleLabel">Full map</span></button>
+    <button class="pill" id="methodBtn" data-tip="Methodology & honest limits (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5v15Z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Method &amp; limits</button>
   </div>
 </header>
 
@@ -53,7 +54,8 @@
   <input type="range" id="scrub" min="2018" max="2026" step="1" value="2026">
   <label for="sensitivity">Sensitivity <span id="sensLabel">0.50</span></label>
   <input type="range" id="sensitivity" min="0" max="1" step="0.05" value="0.5">
-  <button class="btn" id="runSample"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5-13-7.5Z"/></svg>Run change detection</button>
+  <button class="btn" id="runSample"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5-13-7.5Z"/></svg>Run change detection <kbd>R</kbd></button>
+  <p class="shortcut-hints" aria-label="Keyboard shortcuts"><span><kbd>1</kbd>–<kbd>6</kbd> forest</span><span><kbd>R</kbd> run</span><span><kbd>H</kbd> full map</span><span><kbd>M</kbd> method</span></p>
   <p class="small status" id="status" role="status">Ready. The Western Ghats sample runs on load.</p>
 
   <details class="upload-box">
@@ -75,7 +77,7 @@
       <p class="kicker">Before / after</p>
       <h3 id="stageTitle">Synthetic sample patch</h3>
     </div>
-    <label class="overlay-check"><input type="checkbox" id="overlayToggle" checked> loss overlay</label>
+    <label class="overlay-check" data-tip="Toggle loss / gain overlay"><input type="checkbox" id="overlayToggle" checked> loss overlay</label>
   </div>
   <div class="viewer" id="viewer">
     <img id="beforeImg" alt="Before patch">
@@ -111,20 +113,20 @@
   <p class="kicker">Evidence, not vibes</p>
   <h2>Field report</h2>
   <p class="small" id="provenance">Run an analysis to see ranked hotspots, alerts and exports.</p>
-  <div class="metrics" id="metrics"></div>
+  <div class="metrics" id="metrics" aria-busy="true"><div class="metric skeleton" aria-hidden="true"><b>&nbsp;</b><span>&nbsp;</span></div><div class="metric skeleton" aria-hidden="true"><b>&nbsp;</b><span>&nbsp;</span></div><div class="metric skeleton" aria-hidden="true"><b>&nbsp;</b><span>&nbsp;</span></div><div class="metric skeleton" aria-hidden="true"><b>&nbsp;</b><span>&nbsp;</span></div><div class="metric skeleton" aria-hidden="true"><b>&nbsp;</b><span>&nbsp;</span></div><div class="metric skeleton" aria-hidden="true"><b>&nbsp;</b><span>&nbsp;</span></div><div class="metric skeleton" aria-hidden="true"><b>&nbsp;</b><span>&nbsp;</span></div><div class="metric skeleton" aria-hidden="true"><b>&nbsp;</b><span>&nbsp;</span></div></div>
   <h3>Alerts</h3>
-  <div id="alerts"><p class="small muted">No alerts yet.</p></div>
+  <div id="alerts"><div class="empty-state"><b>No alerts yet</b><span>High-severity hotspots and quality warnings land here after a run.</span></div></div>
   <h3>Loss hotspots — tap to fly there</h3>
   <table><thead><tr><th>#</th><th>Area</th><th>Severity</th><th>Index Δ</th></tr></thead>
-    <tbody id="hotspots"><tr><td colspan="4" class="muted">—</td></tr></tbody></table>
+    <tbody id="hotspots"><tr><td colspan="4"><div class="empty-state compact"><b>No hotspots yet</b><span>Run change detection to rank loss areas.</span></div></td></tr></tbody></table>
   <h3>Export evidence</h3>
   <div class="exports">
-    <a id="expGeo" href="#" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>GeoJSON</a>
-    <a id="expCsv" href="#" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>CSV</a>
-    <a id="expJson" href="#" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>JSON</a>
+    <a id="expGeo" href="#" download data-tip="Hotspot polygons for GIS tools"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>GeoJSON</a>
+    <a id="expCsv" href="#" download data-tip="Spreadsheet-ready hotspot table"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>CSV</a>
+    <a id="expJson" href="#" download data-tip="Full analysis payload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>JSON</a>
   </div>
   <h3>Recent analyses</h3>
-  <div id="history" class="small muted">—</div>
+  <div id="history" class="small muted"><div class="empty-state compact"><b>No analyses yet</b><span>Your recent runs will appear here.</span></div></div>
 </section>
 
 <aside id="drawer" aria-label="Methodology">

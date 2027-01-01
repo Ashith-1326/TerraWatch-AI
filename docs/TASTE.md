@@ -145,3 +145,16 @@ opaque panels, and huge dark empty space surrounded everything. Fix:
   tiles", blanking the map. Zoom is now a literal. Screenshot QA must
   confirm tiles actually painted (sandbox Chrome needs tile interception;
   the egress proxy's auth is unsupported by Chrome's proxy flag).
+
+## Polish pass — design workflow patterns (2027-01-01)
+Reel workflow applied (inspiration → patterns → ready components → workflow;
+exact resource list comment-gated/unverified, principles only). Audit vs
+map-first GIS + Linear/Vercel panel patterns. Clear wins shipped:
+skeleton metric cards on first paint + shimmer while analysing (aria-busy),
+panel collapse to full map (button + `H`), keyboard shortcuts (`R` run,
+`1–6` regions, `M` method, `Esc` close; ignored while typing), shortcut
+hint chips + `<kbd>` in Run button, CSS tooltips on method/exports/overlay,
+styled empty states (alerts/hotspots/history), hotspot rows keyboard-focusable
+(Enter/Space flies map), refined amber focus ring with dark halo.
+Two-colour forest+amber kept; no CDN; CSP/reduced-motion intact
+(shimmer/spin disabled under reduced-motion).

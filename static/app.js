@@ -79,7 +79,25 @@ $("slider").oninput = e => { const v = e.target.value;
 $("overlayToggle").onchange = e => $("overlayImg").style.display = e.target.checked ? "block" : "none";
 $("methodBtn").onclick = () => $("drawer").classList.add("open");
 $("closeDrawer").onclick = () => $("drawer").classList.remove("open");
-document.addEventListener("keydown", e => { if (e.key === "Escape") $("drawer").classList.remove("open"); });
+function togglePanels(force) {
+  const hidden = force !== undefined ? force : !document.body.classList.contains("panels-hidden");
+  document.body.classList.toggle("panels-hidden", hidden);
+  $("panelToggle").setAttribute("aria-pressed", String(hidden));
+  $("panelToggleLabel").textContent = hidden ? "Show panels" : "Full map";
+  setTimeout(() => map.invalidateSize(), 380);
+}
+$("panelToggle").onclick = () => togglePanels();
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { $("drawer").classList.remove("open"); return; }
+  const t = e.target;
+  if (e.metaKey || e.ctrlKey || e.altKey || t.isContentEditable ||
+      /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k === "r" && !$("runSample").disabled) runSample();
+  else if (k === "h") togglePanels();
+  else if (k === "m") $("drawer").classList.toggle("open");
+  else if (/^[1-6]$/.test(k) && regions[+k - 1]) selectRegion(regions[+k - 1].id);
+});
 
 async function apiError(r) {
   try {
@@ -90,8 +108,11 @@ async function apiError(r) {
   return "request failed (" + r.status + ")";
 }
 async function busy(fn) {
-  $("viewer").classList.add("scanning"); document.body.classList.add("scanning-map");
+  $("viewer").classList.add("scanning");
+  document.body.classList.add("scanning-map", "analysing");
+  $("metrics").setAttribute("aria-busy", "true");
   $("runSample").disabled = true; $("runUpload").disabled = true;
+  $("runSample").classList.add("loading");
   $("status").textContent = "Scanning vegetation indices…";
   const t = Date.now();
   try {
@@ -101,8 +122,11 @@ async function busy(fn) {
     render(r);
   } catch (e) { $("status").textContent = "Error: " + e.message; }
   finally {
-    $("viewer").classList.remove("scanning"); document.body.classList.remove("scanning-map");
+    $("viewer").classList.remove("scanning");
+    document.body.classList.remove("scanning-map", "analysing");
+    $("metrics").setAttribute("aria-busy", "false");
     $("runSample").disabled = false; $("runUpload").disabled = false;
+    $("runSample").classList.remove("loading");
   }
 }
 async function runSample() { busy(async () => {
@@ -223,13 +247,13 @@ async function render(r) {
   r.quality_flags.forEach(f =>
     alerts.push(`<div class="alert warn">${ICON_ALERT}<div>${esc(f.message)}</div></div>`));
   $("alerts").innerHTML = alerts.length ? alerts.join("")
-    : '<p class="small muted">No high-severity hotspots or quality warnings.</p>';
+    : '<div class="empty-state"><b>All clear</b><span>No high-severity hotspots or quality warnings in this run.</span></div>';
   $("hotspots").innerHTML = r.hotspots.length ? r.hotspots.slice(0, 12).map(h =>
-    `<tr class="hot" data-x="${h.centroid.x}" data-y="${h.centroid.y}"><td>#${h.rank}</td>` +
+    `<tr class="hot" tabindex="0" role="button" aria-label="Fly to hotspot ${h.rank}" data-x="${h.centroid.x}" data-y="${h.centroid.y}"><td>#${h.rank}</td>` +
     `<td>${fmt(h.area_ha)} ha</td>` +
     `<td class="sev ${h.severity >= 50 ? "loss" : "amber"}">${h.severity} ${esc(h.severity_label)}</td>` +
     `<td>${h.mean_index_delta}</td></tr>`).join("")
-    : '<tr><td colspan="4">No loss hotspots above minimum size.</td></tr>';
+    : '<tr><td colspan="4"><div class="empty-state compact"><b>No loss hotspots</b><span>Nothing above the minimum size at this sensitivity.</span></div></td></tr>';
   armReveals($("results"));
   markers.forEach(m => map.removeLayer(m)); markers = [];
   if (r.region) {
@@ -262,14 +286,15 @@ async function render(r) {
           `<small>Approximate location around region centre.</small>`);
       markers.push(poly, ring); h._lat = lat; h._lon = lon; h._ring = ring;
     });
-    document.querySelectorAll("tr.hot").forEach((tr, i) =>
+    document.querySelectorAll("tr.hot").forEach((tr, i) => {
+      tr.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tr.click(); } };
       tr.onclick = () => {
         document.querySelectorAll("tr.hot").forEach(t => t.classList.remove("active"));
         tr.classList.add("active");
         const h = r.hotspots[i];
         if (h._lat) { map.flyTo([h._lat, h._lon], 13, {duration: 1.1});
           setTimeout(() => h._ring && h._ring.openPopup(), 1150); }
-      });
+      }; });
     if (r.hotspots.length)
       map.flyTo([r.region.lat, r.region.lon], 12, {duration: 1.1});
   }
@@ -286,7 +311,7 @@ async function loadHistory() {
       `${esc(a.region_name || "Upload")} ${esc(a.before_label)}→${esc(a.after_label)}: ` +
       `<b class="loss">${fmt(a.loss_ha)} ha</b> ` +
       `<span class="muted">(${a.source === "synthetic_sample" ? "synthetic" : "upload"})</span>`
-    ).join("<br>") : "—";
+    ).join("<br>") : '<div class="empty-state compact"><b>No analyses yet</b><span>Your recent runs will appear here.</span></div>';
   } catch (e) { $("history").textContent = "History unavailable."; }
 }
 init();
