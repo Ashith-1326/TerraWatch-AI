@@ -10,6 +10,24 @@ A field observatory at dusk: deep forest green, warm cream paper type,
 one amber signal colour — cartographic, editorial, specific. If the logo
 were swapped it could not be a SaaS template.
 
+## Two colours — knowing when to stop (uxui_shrut reel)
+
+"Sometimes, the best design decision is knowing when to stop. No third
+colour needed." TerraWatch obeys it literally:
+
+- **Brand colour 1 — forest green.** **Brand colour 2 — amber.** That is
+  the whole brand palette; shades of each are tints, not new colours.
+- Everything else is a **cream/ink neutral**, or a **semantic data
+  colour** (red = loss, green = gain) that only ever encodes data in
+  overlays, alerts, legend and hotspot markers — never decoration,
+  never chrome, never the logo.
+- Stray hues are audited out: no default browser blue (checkbox and
+  range slider are custom-styled amber/forest), no Leaflet default blue
+  links/controls, no random teals/purples/greys with a colour cast.
+- All hex values live in `:root` tokens in `static/style.css`
+  (brand / neutral / semantic groups). If a new colour is proposed,
+  the answer is stop — use a tint, a neutral, or nothing.
+
 ## Palette (colour-wheel logic)
 
 | Token | Value | Role |
