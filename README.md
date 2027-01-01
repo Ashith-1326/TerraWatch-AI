@@ -9,6 +9,8 @@
 
 ![TerraWatch AI observatory — Western Ghats sample analysis](docs/screenshot.png)
 
+**Live demo:** https://terrawatch-ai-gzrf.onrender.com (free tier — first load may take ~30s to wake)
+
 **Two satellite patches in. Ranked forest-loss hotspots out.**
 
 TerraWatch AI detects vegetation change between a before/after pair of RGB
