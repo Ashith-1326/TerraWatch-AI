@@ -53,8 +53,10 @@ setInterval(() => { $("clock").textContent = "IST " + new Date().toLocaleTimeStr
 async function init() {
   const d = await (await fetch("/api/regions")).json(); regions = d.regions;
   $("regions").innerHTML = regions.map((r, i) =>
-    `<button class="region" style="--i:${i}" data-id="${esc(r.id)}"><span class="idx">${String(i + 1).padStart(2, "0")}</span>` +
-    `<span><b>${esc(r.name)}</b><span>${esc(r.country)} · ${esc(r.forest)} · patch ${r.patch_area_ha.toLocaleString("en-IN")} ha</span></span></button>`).join("");
+    `<button class="region" style="--i:${i}" data-id="${esc(r.id)}" title="${esc(r.name)} — ${esc(r.forest)}">` +
+    `<span class="idx">${String(i + 1).padStart(2, "0")} · ${esc(r.country)}</span>` +
+    `<b>${esc(r.name.split("—")[0].trim())}</b>` +
+    `<span class="meta">${esc(r.forest.split("/")[0].trim())} · ${r.patch_area_ha.toLocaleString("en-IN")} ha</span></button>`).join("");
   document.querySelectorAll(".region").forEach(b => b.onclick = () => selectRegion(b.dataset.id));
   for (const y of d.sample_years) { $("beforeYear").add(new Option(y, y)); $("afterYear").add(new Option(y, y)); }
   $("beforeYear").value = 2018; $("afterYear").value = 2026;
@@ -64,6 +66,8 @@ function selectRegion(id) {
   current = regions.find(r => r.id === id);
   document.querySelectorAll(".region").forEach(b => b.classList.toggle("active", b.dataset.id === id));
   $("patchArea").value = current.patch_area_ha;
+  $("mapBadgeText").textContent =
+    `Real satellite imagery · Esri World Imagery · ${current.name} · ${current.lat.toFixed(3)}°, ${current.lon.toFixed(3)}°`;
   map.flyTo([current.lat, current.lon], current.zoom, {duration: 1.2});
   $("status").textContent = current.note;
 }
@@ -86,7 +90,7 @@ async function apiError(r) {
   return "request failed (" + r.status + ")";
 }
 async function busy(fn) {
-  $("viewer").classList.add("scanning");
+  $("viewer").classList.add("scanning"); document.body.classList.add("scanning-map");
   $("runSample").disabled = true; $("runUpload").disabled = true;
   $("status").textContent = "Scanning vegetation indices…";
   const t = Date.now();
@@ -97,7 +101,7 @@ async function busy(fn) {
     render(r);
   } catch (e) { $("status").textContent = "Error: " + e.message; }
   finally {
-    $("viewer").classList.remove("scanning");
+    $("viewer").classList.remove("scanning"); document.body.classList.remove("scanning-map");
     $("runSample").disabled = false; $("runUpload").disabled = false;
   }
 }
@@ -124,11 +128,76 @@ $("runUpload").onclick = () => busy(async () => {
 });
 
 const fmt = n => Number(n).toLocaleString("en-IN", {maximumFractionDigits: 1});
-function render(r) {
-  $("beforeImg").src = r.images.before; $("afterImg").src = r.images.after;
+/* Display-only texture grade: multi-scale value noise + grain + deep-forest
+   colour grade so synthetic patches read as canopy, not flat cartoon green.
+   Deterministic (seeded) so before/after share the same terrain shading.
+   The analysis itself ran server-side on the raw pixels — stated in the UI. */
+function seededNoise(seed) {
+  let a = seed >>> 0;
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function noiseGrid(rand, cells) {
+  const g = new Float32Array((cells + 1) * (cells + 1));
+  for (let i = 0; i < g.length; i++) g[i] = rand();
+  return (x, y) => {
+    const gx = x * cells, gy = y * cells;
+    const x0 = Math.floor(gx), y0 = Math.floor(gy);
+    const fx = gx - x0, fy = gy - y0;
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const at = (i, j) => g[j * (cells + 1) + i];
+    return at(x0, y0) * (1 - sx) * (1 - sy) + at(x0 + 1, y0) * sx * (1 - sy) +
+           at(x0, y0 + 1) * (1 - sx) * sy + at(x0 + 1, y0 + 1) * sx * sy;
+  };
+}
+function textureGrade(src, seed) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth, h = img.naturalHeight;
+        const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+        const ctx = cv.getContext("2d"); ctx.drawImage(img, 0, 0);
+        const data = ctx.getImageData(0, 0, w, h), px = data.data;
+        const rand = seededNoise(seed);
+        const coarse = noiseGrid(rand, 9), mid = noiseGrid(rand, 34), fine = noiseGrid(rand, 110);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4, u = x / w, v = y / h;
+          const shade = 0.60 + coarse(u, v) * 0.42 + mid(u, v) * 0.26 + fine(u, v) * 0.16;
+          const grain = (rand() - 0.5) * 17;
+          let r = px[i], g = px[i + 1], b = px[i + 2];
+          if (g > r && g >= b) { r *= 0.48; g *= 0.62; b *= 0.54; }   // deepen canopy
+          else if (r > g) { r *= 0.90; g *= 0.76; b *= 0.62; }        // warm bare earth
+          else { r *= 0.55; g *= 0.72; b *= 0.74; }                  // river -> dark teal
+          px[i]     = Math.max(0, Math.min(255, r * shade + grain));
+          px[i + 1] = Math.max(0, Math.min(255, g * shade + grain));
+          px[i + 2] = Math.max(0, Math.min(255, b * shade + grain * 0.7));
+        }
+        ctx.putImageData(data, 0, 0);
+        resolve(cv.toDataURL("image/png"));
+      } catch (e) { resolve(src); }
+    };
+    img.onerror = () => resolve(src);
+    img.src = src;
+  });
+}
+async function render(r) {
   $("overlayImg").src = r.images.overlay;
+  $("syntheticTag").style.display = r.source === "synthetic_sample" ? "block" : "none";
+  const seed = r.region ? r.region.lat * 1000 + r.region.lon : 42;
+  const [before, after] = await Promise.all([
+    textureGrade(r.images.before, seed), textureGrade(r.images.after, seed)]);
+  $("beforeImg").src = before; $("afterImg").src = after;
+  $("stripLoss").textContent = fmt(r.loss_ha) + " ha";
+  $("stripHotspots").textContent = r.hotspots.length;
+  $("stripCarbon").textContent = (r.carbon_estimate_tco2e >= 10000
+    ? (r.carbon_estimate_tco2e / 1000).toLocaleString("en-IN", {maximumFractionDigits: 1}) + "k tCO₂e"
+    : fmt(r.carbon_estimate_tco2e) + " tCO₂e");
+  $("stripVeg").textContent = r.vegetation_before_pct + "% → " + r.vegetation_after_pct + "%";
   $("beforeTag").textContent = r.before_label; $("afterTag").textContent = r.after_label;
-  $("stageTitle").textContent = (r.region ? r.region.name : "Uploaded pair") +
+  $("stageTitle").textContent = (r.region ? r.region.name.split("—")[0].trim() : "Uploaded pair") +
     " · " + r.before_label + " → " + r.after_label;
   $("provenance").innerHTML =
     `<b class="${r.source === "synthetic_sample" ? "amber" : "gain"}">` +
@@ -167,18 +236,42 @@ function render(r) {
     const sideKm = Math.sqrt(r.assumptions.patch_area_ha / 100);
     const dLat = sideKm / 111.32,
           dLon = sideKm / (111.32 * Math.max(.2, Math.cos(r.region.lat * Math.PI / 180)));
+    const toLatLon = (x, y) => [r.region.lat + (0.5 - y) * dLat,
+                                r.region.lon + (x - 0.5) * dLon];
+    // Analysis footprint on the real imagery — approximate, stated in popup.
+    const footprint = L.rectangle([toLatLon(0, 1), toLatLon(1, 0)],
+      {color: "#f5a623", weight: 1.5, dashArray: "7 7", fill: false, opacity: .9})
+      .addTo(map).bindPopup(`<b>${esc(r.region.name)}</b><br>Approximate analysis footprint ` +
+        `(${fmt(r.assumptions.patch_area_ha)} ha patch). Hotspot positions are mapped ` +
+        `around the region centre for triage — not cadastral boundaries.`);
+    markers.push(footprint);
     r.hotspots.slice(0, 12).forEach(h => {
-      const lat = r.region.lat + (0.5 - h.centroid.y) * dLat,
-            lon = r.region.lon + (h.centroid.x - 0.5) * dLon;
-      const m = L.circleMarker([lat, lon], {radius: 6 + h.severity / 9, color: "#e63b2e",
-          weight: 2, fillColor: "#f5a623", fillOpacity: .75})
+      const [lat, lon] = toLatLon(h.centroid.x, h.centroid.y);
+      const bb = h.bbox;
+      const poly = L.polygon([toLatLon(bb.x_min, bb.y_min), toLatLon(bb.x_max, bb.y_min),
+                              toLatLon(bb.x_max, bb.y_max), toLatLon(bb.x_min, bb.y_max)],
+        {color: "#ffb93e", weight: 1.6, fillColor: "#e63b2e", fillOpacity: .30})
+        .addTo(map);
+      const size = Math.round(26 + h.severity * 0.34);
+      const ring = L.marker([lat, lon], {icon: L.divIcon({className: "",
+          html: `<div class="hotspot-ring"><span class="ring"></span>` +
+                `<span class="rank">${h.rank}</span></div>`,
+          iconSize: [size, size], iconAnchor: [size / 2, size / 2]})})
         .addTo(map).bindPopup(`<b>Hotspot #${h.rank}</b><br>${fmt(h.area_ha)} ha · severity ` +
           `${h.severity} (${esc(h.severity_label)})<br>` +
           `<small>Approximate location around region centre.</small>`);
-      markers.push(m); h._lat = lat; h._lon = lon;
+      markers.push(poly, ring); h._lat = lat; h._lon = lon; h._ring = ring;
     });
     document.querySelectorAll("tr.hot").forEach((tr, i) =>
-      tr.onclick = () => { const h = r.hotspots[i]; if (h._lat) map.flyTo([h._lat, h._lon], 13); });
+      tr.onclick = () => {
+        document.querySelectorAll("tr.hot").forEach(t => t.classList.remove("active"));
+        tr.classList.add("active");
+        const h = r.hotspots[i];
+        if (h._lat) { map.flyTo([h._lat, h._lon], 13, {duration: 1.1});
+          setTimeout(() => h._ring && h._ring.openPopup(), 1150); }
+      });
+    if (r.hotspots.length)
+      map.flyTo([r.region.lat, r.region.lon], 12, {duration: 1.1});
   }
   $("expGeo").href = `/api/export/${r.analysis_id}.geojson`;
   $("expCsv").href = `/api/export/${r.analysis_id}.csv`;
@@ -196,27 +289,4 @@ async function loadHistory() {
     ).join("<br>") : "—";
   } catch (e) { $("history").textContent = "History unavailable."; }
 }
-/* Vanta-style contour parallax + subtle 3D stage tilt (transform only,
-   rAF-throttled; off for reduced-motion, touch and small screens). */
-(function pointerMotion() {
-  const topo = document.querySelector(".topo"), stage = $("stage");
-  setTimeout(() => stage.classList.add("tilt-ready"), 650);
-  let raf = null, nx = 0, ny = 0;
-  const enabled = () => motionOK() && FINE_POINTER.matches && innerWidth > 1240;
-  function apply() {
-    raf = null;
-    topo.style.transform =
-      `translate3d(${(-nx * 14).toFixed(1)}px, ${(-ny * 10).toFixed(1)}px, 0) scale(1.02)`;
-    stage.style.setProperty("--tilt-y", (nx * 2).toFixed(2) + "deg");
-    stage.style.setProperty("--tilt-x", (-ny * 2).toFixed(2) + "deg");
-  }
-  addEventListener("pointermove", e => {
-    if (!enabled()) return;
-    nx = e.clientX / innerWidth - 0.5; ny = e.clientY / innerHeight - 0.5;
-    if (!raf) raf = requestAnimationFrame(apply);
-  }, {passive: true});
-  document.documentElement.addEventListener("pointerleave", () => {
-    nx = 0; ny = 0; if (!raf) raf = requestAnimationFrame(apply);
-  });
-})();
 init();

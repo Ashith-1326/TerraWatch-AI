@@ -113,3 +113,35 @@ Purple gradient · glassmorphism clone · emoji icons · generic
 "Empower your workflow" copy · stock/AI filler imagery · same theme as
 the last project · low-contrast themed text · busy decoration ·
 bottom tag/footer strips.
+
+## Observatory redesign (2027-01-01, after Ashith's live verdict: "trash, simple")
+
+He was right about perception: the synthetic patch sat centre-stage like
+cartoon green with red blobs, the real satellite map was buried behind
+opaque panels, and huge dark empty space surrounded everything. Fix:
+
+- **The real Esri satellite map is the hero** — full-screen, colour-graded
+  tiles, edge vignette only. Glass panels (blur + saturate) frame it left
+  and right; the centre of the screen is living imagery, not empty dark.
+- **Hotspots live on the real map**: dashed amber analysis footprint,
+  glowing red/amber bbox polygons, pulsing severity rings with rank
+  numbers. Tapping a hotspot row flies the map there and opens its popup.
+  Positions are approximate around the region centre — stated in popups.
+- **Before/after is a drawer, not the stage**: bottom-centre comparison
+  card, 16/10 crop, drag-handle divider, SYNTHETIC SAMPLE tag on the image.
+  Synthetic patches are texture-graded for display only (seeded multi-scale
+  value noise + grain + deep-canopy colour grade, canvas, deterministic so
+  before/after share terrain shading); analysis runs on raw pixels and the
+  UI says so. Uploads get the same display grade, no synthetic tag.
+- **Live stats strip** bottom-centre: forest lost, hotspots, carbon,
+  vegetation — the answer at a glance over the map.
+- Region picker is a compact 2-col card mosaic; upload pair collapses into
+  a dashed disclosure box; map badge names the real imagery + coordinates.
+- Motion: scan sweep across the real map while analysing, pulsing rings,
+  staggered entrances, animated counters, spring hovers, smooth panel
+  scroll. Reduced-motion collapses all of it.
+- Bug caught in QA: `region.zoom` is absent from the analysis payload —
+  `Math.max(undefined, 12)` made zoom NaN and Leaflet threw "infinite
+  tiles", blanking the map. Zoom is now a literal. Screenshot QA must
+  confirm tiles actually painted (sandbox Chrome needs tile interception;
+  the egress proxy's auth is unsupported by Chrome's proxy flag).
